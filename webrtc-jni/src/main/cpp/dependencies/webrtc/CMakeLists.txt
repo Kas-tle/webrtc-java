@@ -323,7 +323,9 @@ libyuv_disable_jpeg=true \
 libyuv_disable_rvv=true \
 libyuv_include_tests=false")
 
-if(APPLE)
+if(WIN32)
+    set(COMPILE_ARGS "${COMPILE_ARGS} win_enable_cfg_guards=true")
+elseif(APPLE)
     set(COMPILE_ARGS "${COMPILE_ARGS} mac_deployment_target=\"${CMAKE_OSX_DEPLOYMENT_TARGET}\"")
 elseif(LINUX)
     if(${TARGET_CPU} STREQUAL "arm")
