@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.13)
+cmake_minimum_required(VERSION 3.19)
 
 if(NOT WEBRTC_TOOLCHAIN_FILE STREQUAL "")
     message(STATUS "Toolchain file: ${WEBRTC_TOOLCHAIN_FILE}")
@@ -109,7 +109,21 @@ if(APPLE)
 elseif(LINUX)
     set(CXX_LIBS "-static-libgcc -stdlib=libc++ -lc++ -lc++abi")
 
-    target_link_libraries(${PROJECT_NAME} ${CXX_LIBS})
+    target_link_libraries(${PROJECT_NAME} ${CXX_LIBS} pthread)
+    if(CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch64")
+        # The Debian 11 sysroot's libgcc predates the ARM SME helpers used
+        # by Clang 24. Resolve them from the same compiler's target archive.
+        execute_process(
+            COMMAND "${CMAKE_CXX_COMPILER}" --target=${TARGET_TRIPLE} --rtlib=compiler-rt --print-libgcc-file-name
+            OUTPUT_VARIABLE ARM_BUILTINS
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            COMMAND_ERROR_IS_FATAL ANY
+        )
+        if(NOT EXISTS "${ARM_BUILTINS}")
+            message(FATAL_ERROR "Missing Clang ARM64 builtins: ${ARM_BUILTINS}")
+        endif()
+        target_link_libraries(${PROJECT_NAME} "${ARM_BUILTINS}")
+    endif()
 elseif(WIN32)
     target_link_libraries(${PROJECT_NAME})
 endif()

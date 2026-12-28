@@ -15,11 +15,14 @@ runs:
   steps:
     - name: Create WebRTC checkout folder
       run: |
-        mkdir -p ~/webrtc/build
-        echo "WEBRTC_CHECKOUT_FOLDER=~/webrtc" >> $GITHUB_ENV
+        dir="$HOME/webrtc"
+        if [[ "$RUNNER_OS" == Windows ]]; then dir="D:/rtc"; fi
+        mkdir -p "$dir/build"
+        echo "WEBRTC_CHECKOUT_FOLDER=$dir" >> "$GITHUB_ENV"
       shell: bash
 
     - name: Restore WebRTC cache
+      id: restore
       uses: actions/cache/restore@668228422ae6a00e4ad889ee87cd7109ec5666a7
       # https://github.com/actions/cache/releases/latest
       with:
@@ -29,13 +32,41 @@ runs:
             hashFiles(
               'webrtc-jni/src/main/cpp/CMakeLists.txt',
               'webrtc-jni/src/main/cpp/dependencies/webrtc/CMakeLists.txt',
+              'webrtc-jni/src/main/cpp/dependencies/webrtc/patches/common/*.patch',
               format('webrtc-jni/src/main/cpp/dependencies/webrtc/patches/{0}/*.patch', inputs.platform-name),
               format('webrtc-jni/src/main/cpp/toolchain/{0}-{1}.cmake', inputs.platform-name, inputs.platform-arch)
             )
           }}
 
+    - name: Fetch the matching Chromium build tools
+      if: steps.restore.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        DEPOT_REV: 6f354aad03b5f78cb9377016f86bf928abbaa80c
+      run: |
+        dir="$WEBRTC_CHECKOUT_FOLDER/depot_tools"
+        git init "$dir"
+        git -C "$dir" fetch --depth=1 https://chromium.googlesource.com/chromium/tools/depot_tools.git "$DEPOT_REV"
+        git -C "$dir" checkout --detach FETCH_HEAD
+        test "$(git -C "$dir" rev-parse HEAD)" = "$DEPOT_REV"
+
+    - name: Bootstrap Chromium Python
+      if: steps.restore.outputs.cache-hit != 'true' && runner.os != 'Windows'
+      shell: bash
+      run: |
+        source "$WEBRTC_CHECKOUT_FOLDER/depot_tools/bootstrap_python3"
+        bootstrap_python3
+
+    - name: Bootstrap Chromium Python on Windows
+      if: steps.restore.outputs.cache-hit != 'true' && runner.os == 'Windows'
+      shell: cmd
+      run: |
+        cd /d "%WEBRTC_CHECKOUT_FOLDER%/depot_tools"
+        call bootstrap\win_tools.bat || exit /b 1
+
     - name: Build
       env:
+        DEPOT_TOOLS_UPDATE: '0'
         WEBRTC_PLATFORM: ${{ inputs.platform-name }}-${{ inputs.platform-arch }}
       run: ./gradlew build -x test
       shell: bash
@@ -65,6 +96,7 @@ runs:
             hashFiles(
               'webrtc-jni/src/main/cpp/CMakeLists.txt',
               'webrtc-jni/src/main/cpp/dependencies/webrtc/CMakeLists.txt',
+              'webrtc-jni/src/main/cpp/dependencies/webrtc/patches/common/*.patch',
               format('webrtc-jni/src/main/cpp/dependencies/webrtc/patches/{0}/*.patch', inputs.platform-name),
               format('webrtc-jni/src/main/cpp/toolchain/{0}-{1}.cmake', inputs.platform-name, inputs.platform-arch)
             )

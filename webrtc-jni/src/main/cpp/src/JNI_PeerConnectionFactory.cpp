@@ -1,4 +1,5 @@
 /*
+ * Modified by Peaks2000 for WebRTC M159.
  * Copyright 2019 Alex Andres
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -34,7 +35,6 @@ JNIEXPORT void JNICALL Java_dev_kastle_webrtc_PeerConnectionFactory_initialize
         env->Throw(jni::JavaRuntimeException(env, "Start network thread failed"));
         return;
     }
-    SetHandle(env, caller, "networkThreadHandle", networkThread.get());
 
     std::unique_ptr<webrtc::Thread> signalingThread = webrtc::Thread::Create();
     signalingThread->SetName("webrtc_jni_signaling_thread", nullptr);
@@ -42,21 +42,11 @@ JNIEXPORT void JNICALL Java_dev_kastle_webrtc_PeerConnectionFactory_initialize
         env->Throw(jni::JavaRuntimeException(env, "Start signaling thread failed"));
         return;
     }
-    SetHandle(env, caller, "signalingThreadHandle", signalingThread.get());
 
-    std::unique_ptr<webrtc::Thread> workerThread = webrtc::Thread::Create();
-    workerThread->SetName("webrtc_jni_worker_thread", nullptr);
-    if (!workerThread->Start()) {
-        env->Throw(jni::JavaRuntimeException(env, "Start worker thread failed"));
-        return;
-    }
-    SetHandle(env, caller, "workerThreadHandle", workerThread.get());
-
+    // M159 uses the network thread for worker tasks as well.
     webrtc::PeerConnectionFactoryDependencies dependencies;
-    
-    dependencies.network_thread = networkThread.release();
-    dependencies.worker_thread = workerThread.release();
-    dependencies.signaling_thread = signalingThread.release();
+    dependencies.network_thread = networkThread.get();
+    dependencies.signaling_thread = signalingThread.get();
 
     webrtc::scoped_refptr<webrtc::PeerConnectionFactoryInterface> factory = 
         webrtc::CreateModularPeerConnectionFactory(std::move(dependencies));
@@ -66,6 +56,8 @@ JNIEXPORT void JNICALL Java_dev_kastle_webrtc_PeerConnectionFactory_initialize
         return;
     }
 
+    SetHandle(env, caller, "networkThreadHandle", networkThread.release());
+    SetHandle(env, caller, "signalingThreadHandle", signalingThread.release());
     SetHandle(env, caller, factory.release());
 }
 
@@ -77,7 +69,6 @@ JNIEXPORT void JNICALL Java_dev_kastle_webrtc_PeerConnectionFactory_dispose
 
 	std::unique_ptr<webrtc::Thread> networkThread(GetHandle<webrtc::Thread>(env, caller, "networkThreadHandle"));
 	std::unique_ptr<webrtc::Thread> signalingThread(GetHandle<webrtc::Thread>(env, caller, "signalingThreadHandle"));
-	std::unique_ptr<webrtc::Thread> workerThread(GetHandle<webrtc::Thread>(env, caller, "workerThreadHandle"));
 
 	webrtc::RefCountReleaseStatus status = factory->Release();
 
@@ -96,9 +87,6 @@ JNIEXPORT void JNICALL Java_dev_kastle_webrtc_PeerConnectionFactory_dispose
     }
     if (signalingThread) {
         signalingThread->Stop();
-    }
-    if (workerThread) {
-        workerThread->Stop();
     }
 }
 

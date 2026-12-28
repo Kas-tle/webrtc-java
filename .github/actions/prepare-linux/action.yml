@@ -38,12 +38,11 @@ runs:
         sudo apt update
         sudo apt install -y binutils cmake git locales lsb-release ninja-build pkg-config python3 python3-setuptools rsync unzip wget xz-utils
 
-        # Chromium Clang to be used with the clang toolchain file
-        #curl -s https://raw.githubusercontent.com/chromium/chromium/main/tools/clang/scripts/update.py | python3 - --output-dir=/opt/clang
-        # Use a more stable version of Clang
+        # Match the compiler used for WebRTC and its bundled libc++.
         sudo mkdir -p /opt/clang
-        wget https://commondatastorage.googleapis.com/chromium-browser-clang/Linux_x64/clang-llvmorg-20-init-9764-gb81d8e90-72.tar.xz
-        sudo tar -xvf clang-llvmorg-20-init-9764-gb81d8e90-72.tar.xz -C /opt/clang
+        wget https://commondatastorage.googleapis.com/chromium-browser-clang/Linux_x64/clang-llvmorg-24-init-17044-gc3223914-1.tar.xz
+        echo "4312432fd57f94766b62264161ec4afabeaca066fc812cf038efa88c154ef4da  clang-llvmorg-24-init-17044-gc3223914-1.tar.xz" | sha256sum -c -
+        sudo tar -xf clang-llvmorg-24-init-17044-gc3223914-1.tar.xz -C /opt/clang
       shell: bash
 
     - name: Install required packages for linux-x86_64

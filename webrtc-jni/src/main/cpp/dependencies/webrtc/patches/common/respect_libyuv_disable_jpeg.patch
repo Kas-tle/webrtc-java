@@ -1,0 +1,15 @@
+--- a/common_video/BUILD.gn
++++ b/common_video/BUILD.gn
+@@ -7,4 +7,5 @@
+ # be found in the AUTHORS file in the root of the source tree.
+
++import("//third_party/libyuv/libyuv.gni")
+ import("../webrtc.gni")
+
+@@ -99,5 +100,5 @@
+   }
+
+-  if (!is_ios) {
++  if (!is_ios && !libyuv_disable_jpeg) {
+     defines = [ "HAVE_LIBYUV_JPEG" ]
+   }

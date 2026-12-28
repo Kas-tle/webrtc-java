@@ -1,0 +1,2 @@
+# Keep blank context lines valid when Git checks out patches on Windows.
+*.patch text eol=lf

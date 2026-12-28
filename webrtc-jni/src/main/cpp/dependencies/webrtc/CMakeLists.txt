@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.13)
+cmake_minimum_required(VERSION 3.19)
 project(webrtc)
 
 if(LINUX)
@@ -62,28 +62,14 @@ elseif(UNIX)
     set(PATH_SEP ":")
 endif()
 
-function(print text)
-    string(STRIP "${text}" text)
-    string(REGEX REPLACE "\n$" "" text "${text}")
-    string(LENGTH "${text}" TEXT_LENGTH)
-
-    if(TEXT_LENGTH GREATER 0)
-        message("${text}")
-    endif()
-endfunction()
-
 function(execute_command)
     cmake_parse_arguments(CMD_ARGS "" "WORKING_DIRECTORY" "COMMAND" ${ARGN})
 
     execute_process(
         COMMAND ${SHELLCOMMAND} ${CMD_ARGS_COMMAND}
         WORKING_DIRECTORY "${CMD_ARGS_WORKING_DIRECTORY}"
-        OUTPUT_VARIABLE COMMAND_OUTPUT
-        ERROR_VARIABLE COMMAND_ERROR
+        COMMAND_ERROR_IS_FATAL ANY
     )
-
-    print("${COMMAND_OUTPUT}")
-    print("${COMMAND_ERROR}")
 endfunction()
 
 function(sysroot_install)
@@ -98,13 +84,10 @@ function(sysroot_install)
     execute_process(
         COMMAND ${Python3_EXECUTABLE} install-sysroot.py --arch=${TARGET_CPU}
         WORKING_DIRECTORY "${SCRIPT_PATH}"
-        OUTPUT_VARIABLE COMMAND_OUTPUT
-        ERROR_VARIABLE COMMAND_ERROR
+        COMMAND_ERROR_IS_FATAL ANY
     )
 
-    print("Sysroot script path: ${SCRIPT_PATH}")
-    print("${COMMAND_OUTPUT}")
-    print("${COMMAND_ERROR}")
+    message(STATUS "Sysroot script path: ${SCRIPT_PATH}")
 endfunction()
 
 file(TO_CMAKE_PATH "${WEBRTC_SRC_DIR}" WEBRTC_SRC_DIR)
@@ -245,7 +228,10 @@ if(LINUX)
     sysroot_install()
 endif()
 
-file(GLOB PATCHES "${CMAKE_CURRENT_LIST_DIR}/patches/${SOURCE_TARGET}/*.patch")
+file(GLOB PATCHES
+    "${CMAKE_CURRENT_LIST_DIR}/patches/common/*.patch"
+    "${CMAKE_CURRENT_LIST_DIR}/patches/${SOURCE_TARGET}/*.patch"
+)
 
 if (PATCHES)
     message(STATUS "WebRTC: patch")
@@ -257,15 +243,43 @@ if (PATCHES)
             COMMAND git apply --ignore-whitespace
             WORKING_DIRECTORY "${WEBRTC_SRC}"
             INPUT_FILE "${PATCH}"
-            OUTPUT_VARIABLE OUTPUT
+            ERROR_VARIABLE PATCH_ERROR
             RESULT_VARIABLE RESULT)
 
         if (RESULT EQUAL 0)
             message(STATUS "Patch applied: ${PATCH}")
         else()
-            message(STATUS "Warning: Patch ${PATCH} not applied ....")
+            # A retry after a failed build may already contain the patch.
+            execute_process(
+                COMMAND git apply --reverse --check --ignore-whitespace
+                WORKING_DIRECTORY "${WEBRTC_SRC}"
+                INPUT_FILE "${PATCH}"
+                RESULT_VARIABLE REVERSE_RESULT
+                ERROR_QUIET
+            )
+            if(NOT REVERSE_RESULT EQUAL 0)
+                message(FATAL_ERROR "Could not apply ${PATCH}: ${PATCH_ERROR}")
+            endif()
+            message(STATUS "Patch already applied: ${PATCH}")
         endif()
     endforeach(PATCH)
+endif()
+
+if(WIN32 AND TARGET_CPU STREQUAL "arm64")
+    # Backport LLVM 1ac17ec2bfdef467dfcd7aabd8c079c83cac4c13 to Clang 24's
+    # generated header. The Windows SDK can include it inside extern "C++".
+    set(ARM_HEADER "${WEBRTC_SRC}/third_party/llvm-build/Release+Asserts/lib/clang/24/include/arm_vector_types.h")
+    file(READ "${ARM_HEADER}" ARM_TYPES)
+    string(REGEX MATCH "__inline__ [^\n]* __arm_set_fpm_lscale[(][^\n]*\n[^\n]* __arm_set_fpm_nscale[(][^\n]*\n[^\n]* __arm_set_fpm_lscale2[(][^\n]*" HELPERS "${ARM_TYPES}")
+    if(NOT HELPERS)
+        message(FATAL_ERROR "Unexpected Clang ARM FPM declarations")
+    endif()
+    set(FIXED_HELPERS "#ifdef __cplusplus\nextern \"C\" {\n#endif\n${HELPERS}\n#ifdef __cplusplus\n}\n#endif")
+    string(FIND "${ARM_TYPES}" "${FIXED_HELPERS}" ALREADY_FIXED)
+    if(ALREADY_FIXED EQUAL -1)
+        string(REPLACE "${HELPERS}" "${FIXED_HELPERS}" ARM_TYPES "${ARM_TYPES}")
+        file(WRITE "${ARM_HEADER}" "${ARM_TYPES}")
+    endif()
 endif()
 
 message(STATUS "WebRTC: generate")

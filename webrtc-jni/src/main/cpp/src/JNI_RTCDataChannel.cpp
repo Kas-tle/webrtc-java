@@ -1,4 +1,5 @@
 /*
+ * Modified by Peaks2000 for WebRTC M159.
  * Copyright 2019 Alex Andres
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -23,6 +24,7 @@
 #include "JavaUtils.h"
 
 #include "api/data_channel_interface.h"
+#include <span>
 
 JNIEXPORT void JNICALL Java_dev_kastle_webrtc_RTCDataChannel_registerObserver
 (JNIEnv * env, jobject caller, jobject jObserver)
@@ -166,10 +168,10 @@ JNIEXPORT void JNICALL Java_dev_kastle_webrtc_RTCDataChannel_sendDirectBuffer
 
 	uint8_t * address = static_cast<uint8_t *>(env->GetDirectBufferAddress(jBuffer));
 
-	if (address != NULL) {
-		jlong bufferLength = env->GetDirectBufferCapacity(jBuffer);
+	jlong bufferLength = env->GetDirectBufferCapacity(jBuffer);
+	if (address != nullptr && bufferLength >= 0) {
 
-		webrtc::CopyOnWriteBuffer data(address, static_cast<size_t>(bufferLength));
+		webrtc::CopyOnWriteBuffer data(std::span<const uint8_t>(address, static_cast<size_t>(bufferLength)));
 
 		channel->Send(webrtc::DataBuffer(data, static_cast<bool>(isBinary)));
 	}
@@ -184,10 +186,13 @@ JNIEXPORT void JNICALL Java_dev_kastle_webrtc_RTCDataChannel_sendByteArrayBuffer
 	webrtc::DataChannelInterface * channel = GetHandle<webrtc::DataChannelInterface>(env, caller);
 	CHECK_HANDLE(channel);
 
-	int8_t * arrayPtr = env->GetByteArrayElements(jBufferArray, nullptr);
+	jbyte * arrayPtr = env->GetByteArrayElements(jBufferArray, nullptr);
+	if (arrayPtr == nullptr) {
+		return; // The JVM has already raised an exception.
+	}
 	size_t arrayLength = env->GetArrayLength(jBufferArray);
 
-	webrtc::CopyOnWriteBuffer data(arrayPtr, arrayLength);
+	webrtc::CopyOnWriteBuffer data(std::span<const uint8_t>(reinterpret_cast<const uint8_t *>(arrayPtr), arrayLength));
 
 	env->ReleaseByteArrayElements(jBufferArray, arrayPtr, JNI_ABORT);
 	
