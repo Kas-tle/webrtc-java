@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.13)
+cmake_minimum_required(VERSION 3.19)
 
 if(NOT WEBRTC_TOOLCHAIN_FILE STREQUAL "")
     message(STATUS "Toolchain file: ${WEBRTC_TOOLCHAIN_FILE}")
@@ -18,10 +18,8 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND LINUX)
     else()
         message(WARNING "LLD not found! Linker errors may occur.")
     endif()
-    if(TARGET_CPU STREQUAL "x64")
-        add_compile_options(-nostdinc++ -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE)
-        add_link_options(-stdlib=libc++ -v -Wl,--verbose)
-    endif()
+    add_compile_options(-nostdinc++ -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE)
+    add_link_options(-stdlib=libc++ -v -Wl,--verbose)
 endif()
 
 if(UNIX AND NOT APPLE)
@@ -50,11 +48,16 @@ if(APPLE)
     set(SOURCE_TARGET macos)
 elseif(LINUX)
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+    # Resolve symbols at load time and omit build-machine search paths.
+    set(CMAKE_SKIP_RPATH ON)
+    set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-z,relro,-z,now,-z,defs")
     set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -s")
     set(SOURCE_TARGET linux)
 elseif(WIN32)
-    set(CMAKE_CXX_FLAGS_RELEASE "/MT")
-    set(CMAKE_CXX_FLAGS_DEBUG "/MTd")
+    # Match the static CRT used by the non-component WebRTC build.
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    add_compile_options(/guard:cf)
+    add_link_options(/guard:cf)
     set(SOURCE_TARGET windows)
 endif()
 
@@ -109,13 +112,23 @@ if(APPLE)
     target_link_options(${PROJECT_NAME} PRIVATE "-ObjC")
     target_link_libraries(${PROJECT_NAME} "-framework Foundation" "-framework AVFoundation" "-framework CoreMedia" "-framework CoreVideo")
 elseif(LINUX)
-    if(NOT TARGET_CPU MATCHES "^arm")
-        set(CXX_LIBS "-static-libgcc -stdlib=libc++ -lc++ -lc++abi")
-    else()
-        set(CXX_LIBS "-static-libgcc")
-    endif()
+    set(CXX_LIBS "-static-libgcc -stdlib=libc++ -lc++ -lc++abi")
 
-    target_link_libraries(${PROJECT_NAME} ${CXX_LIBS})
+    target_link_libraries(${PROJECT_NAME} ${CXX_LIBS} pthread)
+    if(CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch64")
+        # The Debian 11 sysroot's libgcc predates the ARM SME helpers used
+        # by Clang 24. Resolve them from the same compiler's target archive.
+        execute_process(
+            COMMAND "${CMAKE_CXX_COMPILER}" --target=${TARGET_TRIPLE} --rtlib=compiler-rt --print-libgcc-file-name
+            OUTPUT_VARIABLE ARM_BUILTINS
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            COMMAND_ERROR_IS_FATAL ANY
+        )
+        if(NOT EXISTS "${ARM_BUILTINS}")
+            message(FATAL_ERROR "Missing Clang ARM64 builtins: ${ARM_BUILTINS}")
+        endif()
+        target_link_libraries(${PROJECT_NAME} "${ARM_BUILTINS}")
+    endif()
 elseif(WIN32)
     target_link_libraries(${PROJECT_NAME})
 endif()

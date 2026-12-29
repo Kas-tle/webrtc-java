@@ -6,5 +6,18 @@ runs:
   using: "composite"
   steps:
     - name: Install required packages
-      run: choco install ninja
-      shell: powershell
+      shell: pwsh
+      run: |
+        git config --global core.longpaths true
+        if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) { choco install ninja -y }
+
+    - name: Install the Windows SDK this WebRTC revision requires
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $installer = "$env:RUNNER_TEMP/winsdksetup.exe"
+        Invoke-WebRequest -Uri 'https://download.microsoft.com/download/1212c40d-4d67-46b9-a835-3dd8e9bbfcc4/KIT_BUNDLE_WINDOWSSDK_MEDIACREATION/winsdksetup.exe' -OutFile $installer
+        if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne '4BA2DC07EFB5E4804B37C3CF115BDEC0D11AA2AFD178004DCF8501CCAF74C6D3') { throw 'Unexpected installer' }
+        $setup = Start-Process $installer -ArgumentList '/features', '+', '/quiet', '/norestart' -Wait -PassThru
+        if ($setup.ExitCode -notin 0, 3010) { throw "SDK setup failed with $($setup.ExitCode)" }
+        if (-not (Test-Path "${env:ProgramFiles(x86)}/Windows Kits/10/Include/10.0.28000.0/um")) { throw 'SDK headers are missing' }

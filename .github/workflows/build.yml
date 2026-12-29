@@ -79,13 +79,13 @@ jobs:
         platform:
           - name: linux
             arch: aarch32
-            runs-on: ubuntu-22.04
+            runs-on: ubuntu-24.04
           - name: linux
             arch: aarch64
-            runs-on: ubuntu-22.04
+            runs-on: ubuntu-24.04
           - name: linux
             arch: x86_64
-            runs-on: ubuntu-22.04
+            runs-on: ubuntu-24.04
     runs-on: ${{ matrix.platform.runs-on }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -157,10 +157,10 @@ jobs:
         platform:
           - name: macos
             arch: x86_64
-            runs-on: macos-14
+            runs-on: macos-26
           - name: macos
             arch: aarch64
-            runs-on: macos-14
+            runs-on: macos-26
     runs-on: ${{ matrix.platform.runs-on }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -187,9 +187,6 @@ jobs:
           - name: macos
             arch: x86_64
             runs-on: macos-15-intel
-          - name: macos
-            arch: aarch64
-            runs-on: macos-14
           - name: macos
             arch: aarch64
             runs-on: macos-15

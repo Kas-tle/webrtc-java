@@ -1,4 +1,5 @@
 /*
+ * Modified by Peaks2000 for WebRTC M159.
  * Copyright 2019 Alex Andres
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -151,7 +152,8 @@ public class RTCDataChannel extends DisposableNativeObject {
 	 *                   buffer space is available.
 	 */
 	public void send(RTCDataChannelBuffer buffer) throws Exception {
-		ByteBuffer data = buffer.data;
+		// JNI reads the full capacity. Expose only the requested payload.
+		ByteBuffer data = buffer.data.slice();
 
 		if (data.isDirect()) {
 			sendDirectBuffer(data, buffer.binary);
@@ -159,7 +161,7 @@ public class RTCDataChannel extends DisposableNativeObject {
 		else {
 			byte[] arrayBuffer;
 
-			if (data.hasArray()) {
+			if (data.hasArray() && data.remaining() == data.array().length) {
 				arrayBuffer = data.array();
 			}
 			else {

@@ -1,4 +1,5 @@
 /*
+ * Modified by Peaks2000 for WebRTC M159.
  * Copyright 2019 Alex Andres
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -40,8 +41,6 @@ public class PeerConnectionFactory extends DisposableNativeObject {
 	private long networkThreadHandle;
 
 	private long signalingThreadHandle;
-
-	private long workerThreadHandle;
 
 
     /**
